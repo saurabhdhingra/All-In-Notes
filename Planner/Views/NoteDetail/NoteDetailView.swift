@@ -27,7 +27,7 @@ struct NoteDetailView: View {
     @State private var showPhotoPicker = false
     @State private var showVideoPicker = false
     @State private var showVoiceRecorder = false
-    @State private var selectedPhotoItem: PhotosPickerItem?
+    @State private var selectedPhotoItems: [PhotosPickerItem] = []
     @State private var selectedVideoItem: PhotosPickerItem?
 
     // Reference to block editor for inserting media
@@ -97,7 +97,8 @@ struct NoteDetailView: View {
         }
         .photosPicker(
             isPresented: $showPhotoPicker,
-            selection: $selectedPhotoItem,
+            selection: $selectedPhotoItems,
+            maxSelectionCount: 10,
             matching: .images
         )
         .photosPicker(
@@ -105,9 +106,10 @@ struct NoteDetailView: View {
             selection: $selectedVideoItem,
             matching: .videos
         )
-        .onChange(of: selectedPhotoItem) { _, newItem in
-            if let item = newItem {
-                Task { await handlePickedPhoto(item) }
+        .onChange(of: selectedPhotoItems) { _, newItems in
+            if !newItems.isEmpty {
+                let items = newItems
+                Task { await handlePickedPhotos(items) }
             }
         }
         .onChange(of: selectedVideoItem) { _, newItem in
@@ -148,25 +150,43 @@ extension NoteDetailView {
 // MARK: - Media Handling
 @available(iOS 26.0, *)
 extension NoteDetailView {
-    private func handlePickedPhoto(_ item: PhotosPickerItem) async {
-        guard let data = try? await item.loadTransferable(type: Data.self),
-              let image = UIImage(data: data) else { return }
+    /// The order index at which freshly-added media should be inserted: right
+    /// after the block the user is currently editing, or at the end if none.
+    private var insertOrder: Int {
+        if let activeId = activeTextViewManager.activeBlockId,
+           let activeBlock = note.blocks.first(where: { $0.id == activeId }) {
+            return activeBlock.order + 1
+        }
+        return note.blocks.count
+    }
 
-        // Compress image using processImage
-        let compressedData = await MediaManager.shared.processImage(image)
+    /// Insert one or more picked photos at the active position (so images land
+    /// where you're writing), each after the previous — you can add several at
+    /// once and reorder them afterwards.
+    private func handlePickedPhotos(_ items: [PhotosPickerItem]) async {
+        var order = insertOrder
 
-        // Create photo block
-        let attachment = MediaAttachment(
-            type: .photo,
-            filename: "photo_\(UUID().uuidString).jpg",
-            data: compressedData ?? data
-        )
+        for item in items {
+            guard let data = try? await item.loadTransferable(type: Data.self),
+                  let image = UIImage(data: data) else { continue }
 
-        let photoBlock = ContentBlock.photo(order: note.blocks.count, attachment: attachment)
+            let compressedData = await MediaManager.shared.processImage(image)
+            let attachment = MediaAttachment(
+                type: .photo,
+                filename: "photo_\(UUID().uuidString).jpg",
+                data: compressedData ?? data
+            )
+            let photoBlock = ContentBlock.photo(order: order, attachment: attachment)
+            let insertAt = order
+
+            await MainActor.run {
+                note.insertBlock(photoBlock, at: insertAt)
+            }
+            order += 1
+        }
 
         await MainActor.run {
-            note.appendBlock(photoBlock)
-            selectedPhotoItem = nil
+            selectedPhotoItems = []
         }
     }
 
@@ -199,9 +219,10 @@ extension NoteDetailView {
                 filePath: savedFilename
             )
 
-            let videoBlock = ContentBlock.video(order: note.blocks.count, attachment: attachment)
+            let order = insertOrder
+            let videoBlock = ContentBlock.video(order: order, attachment: attachment)
             await MainActor.run {
-                note.appendBlock(videoBlock)
+                note.insertBlock(videoBlock, at: order)
                 selectedVideoItem = nil
             }
         } catch {
@@ -217,8 +238,9 @@ extension NoteDetailView {
             duration: duration
         )
 
-        let voiceBlock = ContentBlock.voiceNote(order: note.blocks.count, attachment: attachment)
-        note.appendBlock(voiceBlock)
+        let order = insertOrder
+        let voiceBlock = ContentBlock.voiceNote(order: order, attachment: attachment)
+        note.insertBlock(voiceBlock, at: order)
     }
 }
 

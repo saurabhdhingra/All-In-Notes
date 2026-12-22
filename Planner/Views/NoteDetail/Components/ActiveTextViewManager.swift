@@ -14,6 +14,10 @@ import UIKit
 class ActiveTextViewManager {
     weak var activeTextView: UITextView?
 
+    /// The id of the block currently being edited. Lets the editor insert new
+    /// media right after where the user is typing, instead of at the very end.
+    var activeBlockId: UUID?
+
     // MARK: - Formatting State (for toolbar highlighting)
     var isBoldActive: Bool = false
     var isItalicActive: Bool = false

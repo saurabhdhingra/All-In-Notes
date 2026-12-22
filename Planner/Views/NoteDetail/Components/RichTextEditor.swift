@@ -13,6 +13,9 @@ struct RichTextEditor: UIViewRepresentable {
     @Binding var attributedText: NSAttributedString
     var placeholder: String = "Start typing..."
     var onTextChange: (() -> Void)?
+    /// Called when this editor becomes the first responder — used to track which
+    /// block is active so inserted media lands at the cursor, not at the end.
+    var onBeginEditing: (() -> Void)?
     var activeTextViewManager: ActiveTextViewManager?
 
     func makeUIView(context: Context) -> UITextView {
@@ -70,6 +73,7 @@ struct RichTextEditor: UIViewRepresentable {
             // Register this text view as the active one for formatting
             activeTextViewManager?.activeTextView = textView
             activeTextViewManager?.updateFormattingState()
+            parent.onBeginEditing?()
         }
 
         func textViewDidChangeSelection(_ textView: UITextView) {

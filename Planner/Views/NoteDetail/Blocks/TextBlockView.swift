@@ -26,6 +26,9 @@ struct TextBlockView: View {
             onTextChange: {
                 saveContent()
             },
+            onBeginEditing: {
+                activeTextViewManager?.activeBlockId = block.id
+            },
             activeTextViewManager: activeTextViewManager
         )
         .frame(minHeight: 44)

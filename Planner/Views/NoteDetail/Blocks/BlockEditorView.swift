@@ -22,6 +22,7 @@ struct BlockEditorView: View {
                 ForEach(note.sortedBlocks) { block in
                     blockView(for: block)
                         .id(block.id)
+                        .contextMenu { reorderMenu(for: block) }
                 }
             }
         }
@@ -59,6 +60,37 @@ struct BlockEditorView: View {
                 block: block,
                 onDelete: { deleteBlock(block) }
             )
+        }
+    }
+
+    /// Context-menu actions for repositioning a block (great for moving an image
+    /// up or down between paragraphs) and removing it.
+    @ViewBuilder
+    private func reorderMenu(for block: ContentBlock) -> some View {
+        let sorted = note.sortedBlocks
+        let isFirst = block.order <= (sorted.first?.order ?? 0)
+        let isLast = block.order >= (sorted.last?.order ?? 0)
+
+        Button {
+            note.moveBlock(from: block.order, to: block.order - 1)
+        } label: {
+            Label("Move Up", systemImage: "arrow.up")
+        }
+        .disabled(isFirst)
+
+        Button {
+            note.moveBlock(from: block.order, to: block.order + 1)
+        } label: {
+            Label("Move Down", systemImage: "arrow.down")
+        }
+        .disabled(isLast)
+
+        Divider()
+
+        Button(role: .destructive) {
+            deleteBlock(block)
+        } label: {
+            Label("Delete", systemImage: "trash")
         }
     }
 
