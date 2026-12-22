@@ -14,34 +14,75 @@ import UIKit
 class ActiveTextViewManager {
     weak var activeTextView: UITextView?
 
+    // MARK: - Formatting State (for toolbar highlighting)
+    var isBoldActive: Bool = false
+    var isItalicActive: Bool = false
+    var isUnderlineActive: Bool = false
+
+    // MARK: - Update Formatting State
+
+    /// Call this when cursor position changes or text is selected to update active states
+    func updateFormattingState() {
+        guard let textView = activeTextView else {
+            resetFormattingState()
+            return
+        }
+
+        let typingAttrs = textView.typingAttributes
+
+        // Check bold
+        if let font = typingAttrs[.font] as? UIFont {
+            isBoldActive = font.fontDescriptor.symbolicTraits.contains(.traitBold)
+            isItalicActive = font.fontDescriptor.symbolicTraits.contains(.traitItalic)
+        } else {
+            isBoldActive = false
+            isItalicActive = false
+        }
+
+        // Check underline
+        isUnderlineActive = typingAttrs[.underlineStyle] != nil
+    }
+
+    private func resetFormattingState() {
+        isBoldActive = false
+        isItalicActive = false
+        isUnderlineActive = false
+    }
+
     // MARK: - Formatting Actions
 
     func toggleBold() {
         guard let textView = activeTextView else { return }
         toggleTrait(.traitBold, in: textView)
+        isBoldActive.toggle()
     }
 
     func toggleItalic() {
         guard let textView = activeTextView else { return }
         toggleTrait(.traitItalic, in: textView)
+        isItalicActive.toggle()
     }
 
     func toggleUnderline() {
         guard let textView = activeTextView else { return }
 
         let range = textView.selectedRange
-        guard range.length > 0 else {
-            // Toggle for typing attributes
+
+        if range.length == 0 {
+            // Toggle for typing attributes (future typing)
             var typingAttributes = textView.typingAttributes
             if typingAttributes[.underlineStyle] != nil {
                 typingAttributes.removeValue(forKey: .underlineStyle)
+                isUnderlineActive = false
             } else {
                 typingAttributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
+                isUnderlineActive = true
             }
             textView.typingAttributes = typingAttributes
             return
         }
 
+        // Apply to selected text
         let mutableAttrString = NSMutableAttributedString(attributedString: textView.attributedText)
         var hasUnderline = false
 
@@ -53,14 +94,15 @@ class ActiveTextViewManager {
 
         if hasUnderline {
             mutableAttrString.removeAttribute(.underlineStyle, range: range)
+            isUnderlineActive = false
         } else {
             mutableAttrString.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: range)
+            isUnderlineActive = true
         }
 
         textView.attributedText = mutableAttrString
         textView.selectedRange = range
 
-        // Notify delegate of change to trigger save
         notifyTextChange(textView)
     }
 
@@ -70,27 +112,46 @@ class ActiveTextViewManager {
         let currentText = textView.text ?? ""
         let selectedRange = textView.selectedRange
 
+        // Handle empty text case
+        guard !currentText.isEmpty || selectedRange.location == 0 else {
+            // Insert bullet at cursor for empty content
+            let mutableAttrString = NSMutableAttributedString(attributedString: textView.attributedText)
+            let bulletString = NSAttributedString(string: "• ", attributes: textView.typingAttributes)
+            mutableAttrString.insert(bulletString, at: selectedRange.location)
+            textView.attributedText = mutableAttrString
+            textView.selectedRange = NSRange(location: selectedRange.location + 2, length: 0)
+            notifyTextChange(textView)
+            return
+        }
+
         // Find the start of the current line
         let nsString = currentText as NSString
-        let lineRange = nsString.lineRange(for: NSRange(location: selectedRange.location, length: 0))
+        let lineRange = nsString.lineRange(for: NSRange(location: min(selectedRange.location, currentText.count), length: 0))
 
-        // Insert bullet at the start of the line
+        // Check if line already starts with bullet
+        let lineStart = lineRange.location
+        let lineText = nsString.substring(with: lineRange)
+
         let mutableAttrString = NSMutableAttributedString(attributedString: textView.attributedText)
-        let bulletString = NSAttributedString(string: "• ", attributes: textView.typingAttributes)
 
-        mutableAttrString.insert(bulletString, at: lineRange.location)
-        textView.attributedText = mutableAttrString
+        if lineText.hasPrefix("• ") {
+            // Remove bullet
+            mutableAttrString.deleteCharacters(in: NSRange(location: lineStart, length: 2))
+            textView.attributedText = mutableAttrString
+            textView.selectedRange = NSRange(location: max(0, selectedRange.location - 2), length: 0)
+        } else {
+            // Add bullet at start of line
+            let bulletString = NSAttributedString(string: "• ", attributes: textView.typingAttributes)
+            mutableAttrString.insert(bulletString, at: lineStart)
+            textView.attributedText = mutableAttrString
+            textView.selectedRange = NSRange(location: selectedRange.location + 2, length: 0)
+        }
 
-        // Move cursor after bullet
-        textView.selectedRange = NSRange(location: selectedRange.location + 2, length: 0)
-
-        // Notify delegate of change to trigger save
         notifyTextChange(textView)
     }
 
     // MARK: - Change Notification
 
-    /// Notifies the text view's delegate that content changed, triggering save
     private func notifyTextChange(_ textView: UITextView) {
         textView.delegate?.textViewDidChange?(textView)
     }
@@ -100,8 +161,8 @@ class ActiveTextViewManager {
     private func toggleTrait(_ trait: UIFontDescriptor.SymbolicTraits, in textView: UITextView) {
         let range = textView.selectedRange
 
-        guard range.length > 0 else {
-            // Toggle for typing attributes (no need to save - affects future typing only)
+        if range.length == 0 {
+            // Toggle for typing attributes (future typing)
             var typingAttributes = textView.typingAttributes
             if let font = typingAttributes[.font] as? UIFont {
                 let newFont = toggleFontTrait(font, trait: trait)
@@ -111,6 +172,7 @@ class ActiveTextViewManager {
             return
         }
 
+        // Apply to selected text
         let mutableAttrString = NSMutableAttributedString(attributedString: textView.attributedText)
 
         mutableAttrString.enumerateAttribute(.font, in: range) { value, subRange, _ in
@@ -123,7 +185,14 @@ class ActiveTextViewManager {
         textView.attributedText = mutableAttrString
         textView.selectedRange = range
 
-        // Notify delegate of change to trigger save
+        // Update typing attributes to match the toggled state
+        var typingAttributes = textView.typingAttributes
+        if let font = typingAttributes[.font] as? UIFont {
+            let newFont = toggleFontTrait(font, trait: trait)
+            typingAttributes[.font] = newFont
+            textView.typingAttributes = typingAttributes
+        }
+
         notifyTextChange(textView)
     }
 

@@ -156,7 +156,7 @@ struct AboutAppView: View {
                     iconColor: .blue,
                     title: "LinkedIn",
                     subtitle: "Saurabh Dhingra",
-                    action: { openURL(URL(string: "https://linkedin.com/in/saurabhdhingra")!) }
+                    action: { openURL(URL(string: "https://linkedin.com/in/saurabhdhingraa")!) }
                 )
 
                 Divider().padding(.leading, 56)
@@ -165,8 +165,8 @@ struct AboutAppView: View {
                     icon: "link",
                     iconColor: .pink,
                     title: "Instagram",
-                    subtitle: "@saurabhdhingra",
-                    action: { openURL(URL(string: "https://instagram.com/saurabhdhingra")!) }
+                    subtitle: "@saurabhdhingra.co",
+                    action: { openURL(URL(string: "https://instagram.com/saurabhdhingra.co")!) }
                 )
 
                 Divider().padding(.leading, 56)
@@ -175,8 +175,8 @@ struct AboutAppView: View {
                     icon: "link",
                     iconColor: .cyan,
                     title: "Twitter / X",
-                    subtitle: "@saurabhdhingra",
-                    action: { openURL(URL(string: "https://twitter.com/saurabhdhingra")!) }
+                    subtitle: "@saurabhdhingraa",
+                    action: { openURL(URL(string: "https://twitter.com/saurabhdhingraa")!) }
                 )
             }
             .background(

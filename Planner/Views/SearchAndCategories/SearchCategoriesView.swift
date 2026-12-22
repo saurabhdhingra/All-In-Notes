@@ -7,7 +7,6 @@
 
 import SwiftUI
 import SwiftData
-import UIKit
 
 struct SearchCategoriesView: View {
     @State private var isDrawerOpen = false
@@ -44,59 +43,60 @@ struct SearchCategoriesView: View {
     
     var body: some View {
         NavigationStack {
-            ZStack {
-                VStack(alignment: .leading, spacing: 8) {
-                    TopAppBar(isDrawerOpen: $isDrawerOpen, onAddTapped: {
-                        let newNote = Note(title: "", lastUpdated: Date(), category: "Work")
-                        context.insert(newNote)
-                        selectedNote = newNote
-                        createNewNoteNavigation = true
-                    })
-                    SearchField(text: $searchText)
-                    CategoryOptions(categories: categories, tags: tags, selectedCategory: $selectedCategory)
-                    NotesGridView(notes: filteredNotes)
-                }
+            GeometryReader { geometry in
+                ZStack {
+                    VStack(alignment: .leading, spacing: 8) {
+                        TopAppBar(isDrawerOpen: $isDrawerOpen, onAddTapped: {
+                            let newNote = Note(title: "", lastUpdated: Date(), category: "Work")
+                            context.insert(newNote)
+                            selectedNote = newNote
+                            createNewNoteNavigation = true
+                        })
+                        SearchField(text: $searchText)
+                        CategoryOptions(categories: categories, tags: tags, selectedCategory: $selectedCategory)
+                        NotesGridView(notes: filteredNotes)
+                    }
 
+                    // Drawer overlay and content
+                    if isDrawerOpen {
+                        // Dimmed background overlay
+                        Color.black.opacity(0.4)
+                            .ignoresSafeArea()
+                            .onTapGesture {
+                                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                                    isDrawerOpen = false
+                                }
+                            }
+                            .zIndex(1)
+                    }
 
-                // Drawer overlay and content
-                if isDrawerOpen {
-                    // Dimmed background overlay
-                    Color.black.opacity(0.4)
-                        .ignoresSafeArea()
-                        .onTapGesture {
+                    // Drawer - always in view hierarchy for smooth animation
+                    DrawerView(
+                        onTagsTapped: {
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                                isDrawerOpen = false
+                            }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                                showTagsView = true
+                            }
+                        },
+                        onAboutTapped: {
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                                isDrawerOpen = false
+                            }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                                showAboutView = true
+                            }
+                        },
+                        onCloseTapped: {
                             withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
                                 isDrawerOpen = false
                             }
                         }
-                        .zIndex(1)
+                    )
+                    .offset(x: isDrawerOpen ? 0 : -geometry.size.width)
+                    .zIndex(2)
                 }
-
-                // Drawer - always in view hierarchy for smooth animation
-                DrawerView(
-                    onTagsTapped: {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                            isDrawerOpen = false
-                        }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                            showTagsView = true
-                        }
-                    },
-                    onAboutTapped: {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                            isDrawerOpen = false
-                        }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                            showAboutView = true
-                        }
-                    },
-                    onCloseTapped: {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                            isDrawerOpen = false
-                        }
-                    }
-                )
-                .offset(x: isDrawerOpen ? 0 : -UIScreen.main.bounds.width)
-                .zIndex(2)
             }
             .navigationDestination(isPresented: $createNewNoteNavigation) {
                 if #available(iOS 26.0, *), let note = selectedNote {

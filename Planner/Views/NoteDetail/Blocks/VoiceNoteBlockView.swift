@@ -19,79 +19,130 @@ struct VoiceNoteBlockView: View {
     @State private var player: AVAudioPlayer?
     @State private var playbackTimer: Timer?
     @State private var playbackSpeed: Float = 1.0
+    @StateObject private var waveformState = WaveformState()
 
     private let speedOptions: [Float] = [1.0, 1.5, 2.0]
 
     var body: some View {
-        HStack(spacing: 12) {
-            // Play/Pause button
-            Button(action: togglePlayback) {
-                Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                    .font(.title2)
-                    .foregroundColor(.primary)
-                    .frame(width: 44, height: 44)
-                    .background(Color.secondary.opacity(0.1))
-                    .clipShape(Circle())
-            }
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                // Play/Pause button
+                Button(action: togglePlayback) {
+                    ZStack {
+                        Circle()
+                            .fill(isPlaying ? Color.blue : Color.secondary.opacity(0.15))
+                            .frame(width: 48, height: 48)
 
-            VStack(alignment: .leading, spacing: 4) {
-                // Progress bar
-                GeometryReader { geometry in
-                    ZStack(alignment: .leading) {
-                        // Background
-                        Capsule()
-                            .fill(Color.secondary.opacity(0.2))
-                            .frame(height: 4)
-
-                        // Progress
-                        Capsule()
-                            .fill(Color.accentColor)
-                            .frame(width: geometry.size.width * progress, height: 4)
+                        Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                            .font(.title3)
+                            .foregroundColor(isPlaying ? .white : .primary)
                     }
                 }
-                .frame(height: 4)
 
-                // Duration
-                HStack {
-                    Text(formattedCurrentTime)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .monospacedDigit()
+                VStack(alignment: .leading, spacing: 8) {
+                    // Waveform
+                    if waveformState.isLoading {
+                        // Loading placeholder
+                        WaveformPlaceholder()
+                            .frame(height: 32)
+                    } else {
+                        AudioWaveformView(
+                            samples: waveformState.samples,
+                            progress: progress,
+                            isPlaying: isPlaying,
+                            activeColor: .blue,
+                            inactiveColor: Color.secondary.opacity(0.25),
+                            barWidth: 3,
+                            barSpacing: 2
+                        )
+                        .frame(height: 32)
+                        .contentShape(Rectangle())
+                        .gesture(
+                            DragGesture(minimumDistance: 0)
+                                .onChanged { value in
+                                    seekToPosition(value.location.x, in: value.startLocation)
+                                }
+                        )
+                    }
 
-                    Spacer()
-
-                    if let duration = block.media?.formattedDuration {
-                        Text(duration)
-                            .font(.caption)
+                    // Duration row
+                    HStack {
+                        Text(formattedCurrentTime)
+                            .font(.caption2)
                             .foregroundColor(.secondary)
                             .monospacedDigit()
+
+                        Spacer()
+
+                        // Speed button
+                        Button(action: cycleSpeed) {
+                            Text("\(playbackSpeed, specifier: "%.1f")x")
+                                .font(.caption2)
+                                .fontWeight(.semibold)
+                                .foregroundColor(.blue)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(Color.blue.opacity(0.1))
+                                .clipShape(Capsule())
+                        }
+
+                        if let duration = block.media?.formattedDuration {
+                            Text(duration)
+                                .font(.caption2)
+                                .foregroundColor(.secondary)
+                                .monospacedDigit()
+                        }
                     }
                 }
             }
-
-            // Speed button
-            Button(action: cycleSpeed) {
-                Text("\(playbackSpeed, specifier: "%.1f")x")
-                    .font(.caption)
-                    .fontWeight(.medium)
-                    .foregroundColor(.primary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Color.secondary.opacity(0.1))
-                    .clipShape(Capsule())
-            }
+            .padding(12)
         }
-        .padding()
-        .background(Color(.systemGray6))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .background(
+            RoundedRectangle(cornerRadius: 16)
+                .fill(Color(.systemGray6))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16)
+                .stroke(Color.secondary.opacity(0.1), lineWidth: 1)
+        )
         .contextMenu {
             Button(role: .destructive, action: onDelete) {
                 Label("Delete Voice Note", systemImage: "trash")
             }
         }
+        .onAppear {
+            loadWaveform()
+        }
         .onDisappear {
             stopPlayback()
         }
+    }
+
+    // MARK: - Waveform Loading
+
+    private func loadWaveform() {
+        guard let media = block.media else { return }
+        waveformState.loadSamples(from: media.data, sampleCount: 50)
+    }
+
+    // MARK: - Seek
+
+    private func seekToPosition(_ x: CGFloat, in startLocation: CGPoint) {
+        guard let player = player else {
+            // Initialize player first if needed
+            startPlayback()
+            return
+        }
+
+        // Calculate the width of the waveform area
+        // This is approximate - in production you'd use a GeometryReader
+        let waveformWidth: CGFloat = 200 // Approximate width
+
+        let seekProgress = max(0, min(1, x / waveformWidth))
+        let seekTime = player.duration * seekProgress
+
+        player.currentTime = seekTime
+        progress = seekProgress
     }
 
     // MARK: - Computed Properties

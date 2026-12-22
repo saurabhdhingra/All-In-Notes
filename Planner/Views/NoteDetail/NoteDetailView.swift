@@ -62,7 +62,10 @@ struct NoteDetailView: View {
                         onBold: { activeTextViewManager.toggleBold() },
                         onItalic: { activeTextViewManager.toggleItalic() },
                         onUnderline: { activeTextViewManager.toggleUnderline() },
-                        onBulletList: { activeTextViewManager.insertBullet() }
+                        onBulletList: { activeTextViewManager.insertBullet() },
+                        isBoldActive: activeTextViewManager.isBoldActive,
+                        isItalicActive: activeTextViewManager.isItalicActive,
+                        isUnderlineActive: activeTextViewManager.isUnderlineActive
                     )
                 }
             }
@@ -310,6 +313,7 @@ struct TagChipView: View {
                 .stroke(isSelected ? tag.color : Color.clear, lineWidth: 2)
         )
         .foregroundColor(isSelected ? tag.color : .primary)
+        .padding(.vertical, 2)
     }
 }
 

@@ -20,10 +20,13 @@ struct PhotoBlockView: View {
         Group {
             if let media = block.media,
                let uiImage = UIImage(data: media.data) {
+                // Calculate aspect ratio for proper sizing
+                let aspectRatio = uiImage.size.width / uiImage.size.height
+
                 Image(uiImage: uiImage)
                     .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .frame(maxWidth: .infinity, maxHeight: 300)
+                    .aspectRatio(aspectRatio, contentMode: .fit)
+                    .frame(maxWidth: .infinity)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     .onTapGesture {
                         isShowingFullscreen = true

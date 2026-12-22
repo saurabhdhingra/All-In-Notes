@@ -21,36 +21,42 @@ struct EditorToolbar: View {
     var onUnderline: (() -> Void)?
     var onBulletList: (() -> Void)?
 
+    // Formatting state
+    var isBoldActive: Bool = false
+    var isItalicActive: Bool = false
+    var isUnderlineActive: Bool = false
+
     var body: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: 12) {
             // Formatting buttons
             if onBold != nil {
-                Button(action: { onBold?() }) {
-                    Image(systemName: "bold")
-                        .font(.title3)
-                        .foregroundColor(.primary)
-                }
+                FormatButton(
+                    icon: "bold",
+                    isActive: isBoldActive,
+                    action: { onBold?() }
+                )
 
-                Button(action: { onItalic?() }) {
-                    Image(systemName: "italic")
-                        .font(.title3)
-                        .foregroundColor(.primary)
-                }
+                FormatButton(
+                    icon: "italic",
+                    isActive: isItalicActive,
+                    action: { onItalic?() }
+                )
 
-                Button(action: { onUnderline?() }) {
-                    Image(systemName: "underline")
-                        .font(.title3)
-                        .foregroundColor(.primary)
-                }
+                FormatButton(
+                    icon: "underline",
+                    isActive: isUnderlineActive,
+                    action: { onUnderline?() }
+                )
 
-                Button(action: { onBulletList?() }) {
-                    Image(systemName: "list.bullet")
-                        .font(.title3)
-                        .foregroundColor(.primary)
-                }
+                FormatButton(
+                    icon: "list.bullet",
+                    isActive: false,
+                    action: { onBulletList?() }
+                )
 
                 Divider()
-                    .frame(height: 20)
+                    .frame(height: 24)
+                    .padding(.horizontal, 4)
             }
 
             // Photo button
@@ -93,6 +99,26 @@ struct EditorToolbar: View {
     }
 }
 
+// MARK: - Format Button
+struct FormatButton: View {
+    let icon: String
+    let isActive: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(isActive ? .title3.bold() : .title3)
+                .foregroundColor(isActive ? .blue : .primary)
+                .frame(width: 32, height: 32)
+                .background(
+                    RoundedRectangle(cornerRadius: 6)
+                        .fill(isActive ? Color.blue.opacity(0.15) : Color.clear)
+                )
+        }
+    }
+}
+
 // MARK: - Voice Recording Sheet
 struct VoiceRecordingSheet: View {
     @StateObject private var recorder = VoiceRecorder()
@@ -101,6 +127,10 @@ struct VoiceRecordingSheet: View {
     @State private var isReviewing = false
     @State private var isPlayingPreview = false
     @State private var previewPlayer: AVAudioPlayer?
+    @State private var liveWaveformLevels: [Float] = Array(repeating: 0.1, count: 40)
+    @State private var previewWaveformSamples: [Float] = []
+    @State private var previewProgress: Double = 0
+    @State private var previewTimer: Timer?
 
     var onComplete: (Data, Double) -> Void
     var onCancel: () -> Void
@@ -159,29 +189,59 @@ struct VoiceRecordingSheet: View {
 
     // MARK: - Recording View
     private var recordingView: some View {
-        VStack(spacing: 20) {
+        VStack(spacing: 24) {
             Spacer()
 
-            // Recording visualization - fixed frame to prevent layout shifts
+            // Mic icon with pulse
             ZStack {
-                // Audio level circle (contained within fixed frame)
-                Circle()
-                    .fill(Color.red.opacity(0.2))
-                    .scaleEffect(1 + CGFloat(recorder.audioLevel * 0.3))
-                    .frame(width: 150, height: 150)
-                    .animation(.easeInOut(duration: 0.1), value: recorder.audioLevel)
+                // Pulsing circles
+                if recorder.isRecording {
+                    Circle()
+                        .fill(Color.red.opacity(0.1))
+                        .scaleEffect(1.5 + CGFloat(recorder.audioLevel * 0.5))
+                        .animation(.easeInOut(duration: 0.1), value: recorder.audioLevel)
 
-                // Main circle
+                    Circle()
+                        .fill(Color.red.opacity(0.2))
+                        .scaleEffect(1.2 + CGFloat(recorder.audioLevel * 0.3))
+                        .animation(.easeInOut(duration: 0.1), value: recorder.audioLevel)
+                }
+
                 Circle()
                     .fill(recorder.isRecording ? Color.red : Color.secondary.opacity(0.3))
-                    .frame(width: 120, height: 120)
+                    .frame(width: 80, height: 80)
 
-                // Mic icon
                 Image(systemName: "mic.fill")
-                    .font(.system(size: 40))
+                    .font(.system(size: 32))
                     .foregroundColor(.white)
             }
-            .frame(width: 200, height: 200)
+            .frame(width: 160, height: 160)
+
+            // Live waveform
+            if recorder.isRecording {
+                LiveWaveformView(
+                    levels: liveWaveformLevels,
+                    color: .red,
+                    barWidth: 4,
+                    barSpacing: 3
+                )
+                .frame(height: 60)
+                .padding(.horizontal, 40)
+                .onChange(of: recorder.audioLevel) { _, newLevel in
+                    updateLiveWaveform(with: newLevel)
+                }
+            } else {
+                // Placeholder when not recording
+                HStack(spacing: 3) {
+                    ForEach(0..<40, id: \.self) { _ in
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(Color.secondary.opacity(0.2))
+                            .frame(width: 4, height: 8)
+                    }
+                }
+                .frame(height: 60)
+                .padding(.horizontal, 40)
+            }
 
             // Duration
             Text(recorder.formattedDuration)
@@ -235,36 +295,71 @@ struct VoiceRecordingSheet: View {
         }
     }
 
+    private func updateLiveWaveform(with level: Float) {
+        // Shift existing levels left and add new level at the end
+        liveWaveformLevels.removeFirst()
+        liveWaveformLevels.append(max(0.1, level))
+    }
+
     // MARK: - Review View
     private var reviewView: some View {
-        VStack(spacing: 20) {
+        VStack(spacing: 24) {
             Spacer()
 
-            // Playback button
-            ZStack {
-                Circle()
-                    .fill(Color.green.opacity(0.2))
-                    .frame(width: 150, height: 150)
+            // Play button
+            Button(action: togglePreviewPlayback) {
+                ZStack {
+                    Circle()
+                        .fill(isPlayingPreview ? Color.green : Color.secondary.opacity(0.15))
+                        .frame(width: 64, height: 64)
 
-                Circle()
-                    .fill(Color.green)
-                    .frame(width: 120, height: 120)
-
-                Image(systemName: isPlayingPreview ? "pause.fill" : "play.fill")
-                    .font(.system(size: 40))
-                    .foregroundColor(.white)
+                    Image(systemName: isPlayingPreview ? "pause.fill" : "play.fill")
+                        .font(.title2)
+                        .foregroundColor(isPlayingPreview ? .white : .primary)
+                }
             }
-            .frame(width: 200, height: 200)
-            .onTapGesture {
-                togglePreviewPlayback()
+
+            // Waveform with progress
+            if previewWaveformSamples.isEmpty {
+                WaveformPlaceholder()
+                    .frame(height: 60)
+                    .padding(.horizontal, 40)
+            } else {
+                AudioWaveformView(
+                    samples: previewWaveformSamples,
+                    progress: previewProgress,
+                    isPlaying: isPlayingPreview,
+                    activeColor: .green,
+                    inactiveColor: Color.secondary.opacity(0.25),
+                    barWidth: 4,
+                    barSpacing: 3
+                )
+                .frame(height: 60)
+                .padding(.horizontal, 40)
             }
 
             // Duration
+            HStack {
+                Text(formatDuration(recordedDuration * previewProgress))
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .monospacedDigit()
+
+                Spacer()
+
+                Text(formatDuration(recordedDuration))
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .monospacedDigit()
+            }
+            .padding(.horizontal, 40)
+
+            // Main duration display
             Text(formatDuration(recordedDuration))
                 .font(.system(size: 48, weight: .light, design: .monospaced))
                 .foregroundColor(.primary)
 
-            Text("Tap to preview")
+            Text("Tap play to preview")
                 .font(.caption)
                 .foregroundColor(.secondary)
 
@@ -294,6 +389,14 @@ struct VoiceRecordingSheet: View {
             recordedData = data
             recordedDuration = currentDuration > 0 ? currentDuration : 1.0
             isReviewing = true
+
+            // Load waveform for preview
+            Task {
+                let samples = await AudioAnalyzer.extractSamples(from: data, sampleCount: 50)
+                await MainActor.run {
+                    previewWaveformSamples = samples
+                }
+            }
         } else {
             // If stopRecording returns nil, still try to transition to review
             // This handles edge cases
@@ -305,17 +408,31 @@ struct VoiceRecordingSheet: View {
         guard let data = recordedData else { return }
 
         if isPlayingPreview {
-            previewPlayer?.stop()
+            previewPlayer?.pause()
+            previewTimer?.invalidate()
+            previewTimer = nil
             isPlayingPreview = false
         } else {
             do {
-                previewPlayer = try AVAudioPlayer(data: data)
+                if previewPlayer == nil {
+                    previewPlayer = try AVAudioPlayer(data: data)
+                    previewPlayer?.prepareToPlay()
+                }
                 previewPlayer?.play()
                 isPlayingPreview = true
 
-                // Auto-stop when done
-                DispatchQueue.main.asyncAfter(deadline: .now() + recordedDuration) {
-                    isPlayingPreview = false
+                // Start progress timer
+                previewTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { _ in
+                    guard let player = previewPlayer else { return }
+                    if player.isPlaying {
+                        previewProgress = player.currentTime / player.duration
+                    } else {
+                        // Playback finished
+                        isPlayingPreview = false
+                        previewProgress = 0
+                        previewTimer?.invalidate()
+                        previewTimer = nil
+                    }
                 }
             } catch {
                 print("Error playing preview: \(error)")
@@ -325,14 +442,22 @@ struct VoiceRecordingSheet: View {
 
     private func reRecord() {
         previewPlayer?.stop()
+        previewTimer?.invalidate()
+        previewTimer = nil
+        previewPlayer = nil
         isPlayingPreview = false
+        previewProgress = 0
+        previewWaveformSamples = []
         recordedData = nil
         recordedDuration = 0
         isReviewing = false
+        liveWaveformLevels = Array(repeating: 0.1, count: 40)
     }
 
     private func cleanup() {
         previewPlayer?.stop()
+        previewTimer?.invalidate()
+        previewTimer = nil
         previewPlayer = nil
         recorder.cancelRecording()
     }
@@ -346,10 +471,26 @@ struct VoiceRecordingSheet: View {
 
 // MARK: - Preview
 #Preview {
-    EditorToolbar(
-        onAddPhoto: {},
-        onAddVideo: {},
-        onAddVoiceNote: {},
-        onDismissKeyboard: {}
-    )
+    VStack {
+        EditorToolbar(
+            onAddPhoto: {},
+            onAddVideo: {},
+            onAddVoiceNote: {},
+            onDismissKeyboard: {},
+            onBold: {},
+            onItalic: {},
+            onUnderline: {},
+            onBulletList: {},
+            isBoldActive: true,
+            isItalicActive: false,
+            isUnderlineActive: true
+        )
+
+        EditorToolbar(
+            onAddPhoto: {},
+            onAddVideo: {},
+            onAddVoiceNote: {},
+            onDismissKeyboard: {}
+        )
+    }
 }

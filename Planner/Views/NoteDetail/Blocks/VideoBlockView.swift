@@ -20,21 +20,27 @@ struct VideoBlockView: View {
 
     var body: some View {
         ZStack {
-            // Thumbnail
+            // Thumbnail with proper aspect ratio
             if let media = block.media,
                let thumbnailData = media.thumbnailData,
                let uiImage = UIImage(data: thumbnailData) {
+                let aspectRatio = uiImage.size.width / uiImage.size.height
+
                 Image(uiImage: uiImage)
                     .resizable()
-                    .aspectRatio(contentMode: .fill)
+                    .aspectRatio(aspectRatio, contentMode: .fit)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 200)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12)
+                            .stroke(Color.secondary.opacity(0.2), lineWidth: 1)
+                    )
             } else {
                 // Placeholder
                 RoundedRectangle(cornerRadius: 12)
                     .fill(Color.secondary.opacity(0.2))
-                    .frame(height: 200)
+                    .aspectRatio(16/9, contentMode: .fit)
+                    .frame(maxWidth: .infinity)
             }
 
             // Play button or loading indicator
@@ -75,7 +81,6 @@ struct VideoBlockView: View {
                 }
             }
         }
-        .frame(height: 200)
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .onTapGesture {
             if !isLoading {

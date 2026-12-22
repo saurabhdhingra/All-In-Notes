@@ -69,12 +69,19 @@ struct RichTextEditor: UIViewRepresentable {
         func textViewDidBeginEditing(_ textView: UITextView) {
             // Register this text view as the active one for formatting
             activeTextViewManager?.activeTextView = textView
+            activeTextViewManager?.updateFormattingState()
+        }
+
+        func textViewDidChangeSelection(_ textView: UITextView) {
+            // Update formatting state when cursor moves or selection changes
+            activeTextViewManager?.updateFormattingState()
         }
 
         func textViewDidChange(_ textView: UITextView) {
             parent.attributedText = textView.attributedText ?? NSAttributedString()
             parent.onTextChange?()
             updatePlaceholder(textView, isEmpty: textView.text.isEmpty)
+            activeTextViewManager?.updateFormattingState()
         }
 
         func updatePlaceholder(_ textView: UITextView, isEmpty: Bool) {
